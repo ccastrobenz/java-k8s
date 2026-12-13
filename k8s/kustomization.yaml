@@ -13,6 +13,7 @@ configMapGenerator:
       - pulso.worker-url=http://pulso-worker:8081
       - pulso.worker-connect-timeout=700ms
       - pulso.worker-read-timeout=1s
+      - pulso.worker-max-concurrent-calls=8
   - name: pulso-worker
     literals:
       - pulso.zone=Demo Kubernetes

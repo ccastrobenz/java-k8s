@@ -40,7 +40,7 @@ class PulseControllerTest {
         meters = new SimpleMeterRegistry();
         RestClient.Builder builder = RestClient.builder().baseUrl(WORKER_URL);
         workerServer = MockRestServiceServer.bindTo(builder).build();
-        var stable = new WorkerClient(builder.build(), meters, "stable");
+        var stable = new WorkerClient(builder.build(), meters, "stable", 8);
         var router = new WorkerRouter(stable, null);
         mvc = MockMvcBuilders.standaloneSetup(new PulseController(router, "web-1", Optional.empty()))
                 .build();
@@ -140,6 +140,8 @@ class PulseControllerTest {
         workerServer.verify();
         assertRequestCount("http_error", 3);
         assertRequestCount("circuit_open", 1);
+        assertThat(meters.get("pulso.worker.circuit.transitions")
+                .tags("track", "stable", "from", "CLOSED", "to", "OPEN").counter().count()).isEqualTo(1);
     }
 
     private void expectHeartbeat(ResponseCreator response) {

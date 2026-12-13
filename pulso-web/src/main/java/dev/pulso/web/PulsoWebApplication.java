@@ -39,6 +39,6 @@ public class PulsoWebApplication {
         RestClient client = builder.clone().baseUrl(url.toString())
                 .requestFactory(requestFactory)
                 .build();
-        return new WorkerClient(client, registry, track);
+        return new WorkerClient(client, registry, track, properties.workerMaxConcurrentCalls());
     }
 }

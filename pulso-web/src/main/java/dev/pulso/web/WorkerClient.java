@@ -3,13 +3,17 @@ package dev.pulso.web;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.Semaphore;
 
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.NestedRuntimeException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.converter.HttpMessageConversionException;
@@ -21,14 +25,23 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.UnknownContentTypeException;
 
 final class WorkerClient {
+    private static final Logger logger = LoggerFactory.getLogger(WorkerClient.class);
+
+    private final Semaphore slots;
     private final CircuitBreaker circuit;
     private final RestClient client;
     private final Meter.MeterProvider<Timer> requests;
     private final String track;
 
-    WorkerClient(RestClient client, MeterRegistry registry, String track) {
+    WorkerClient(RestClient client, MeterRegistry registry, String track, int maxConcurrentCalls) {
         this.client = client;
         this.track = track;
+        this.slots = new Semaphore(maxConcurrentCalls);
+        Gauge.builder("pulso.worker.inflight", slots, permits -> maxConcurrentCalls - permits.availablePermits())
+                .description("Concurrent worker checks")
+                .tag("track", track)
+                .register(registry);
+
         this.circuit = CircuitBreaker.of("pulso-worker-" + track, CircuitBreakerConfig.custom()
                 .slidingWindowSize(3)
                 .minimumNumberOfCalls(3)
@@ -37,6 +50,14 @@ final class WorkerClient {
                 .permittedNumberOfCallsInHalfOpenState(1)
                 .recordResult(result -> result instanceof Sample sample && sample.heartbeat() == null)
                 .build());
+        this.circuit.getEventPublisher().onStateTransition(event -> {
+            var transition = event.getStateTransition();
+            String from = transition.getFromState().name();
+            String to = transition.getToState().name();
+            registry.counter("pulso.worker.circuit.transitions",
+                    "track", track, "from", from, "to", to).increment();
+            logger.info("Worker circuit for {} changed from {} to {}", track, from, to);
+        });
         this.requests = Timer.builder("pulso.worker.request")
                 .description("Time spent querying the worker")
                 .tag("track", track)
@@ -45,15 +66,23 @@ final class WorkerClient {
 
     Result check() {
         long startedAt = System.nanoTime();
-        Sample sample;
-        try {
-            sample = circuit.executeSupplier(this::fetchHeartbeat);
-        } catch (CallNotPermittedException exception) {
-            sample = new Sample(null, "circuit_open");
-        }
+        Sample sample = guardedCheck();
         Duration elapsed = Duration.ofNanos(System.nanoTime() - startedAt);
         requests.withTags("outcome", sample.outcome()).record(elapsed);
         return new Result(sample.heartbeat(), elapsed.toMillis(), sample.outcome(), circuit.getState(), track);
+    }
+
+    private Sample guardedCheck() {
+        if (!slots.tryAcquire()) {
+            return new Sample(null, "saturated");
+        }
+        try {
+            return circuit.executeSupplier(this::fetchHeartbeat);
+        } catch (CallNotPermittedException exception) {
+            return new Sample(null, "circuit_open");
+        } finally {
+            slots.release();
+        }
     }
 
     private Sample fetchHeartbeat() {

@@ -29,8 +29,8 @@ class WorkerRouterTest {
                     .andRespond(withServiceUnavailable());
 
             var router = new WorkerRouter(
-                    new WorkerClient(stable.build(), meters, "stable"),
-                    new WorkerClient(canary.build(), meters, "canary"));
+                    new WorkerClient(stable.build(), meters, "stable", 8),
+                    new WorkerClient(canary.build(), meters, "canary", 8));
             for (int call = 1; call <= 4; call++) {
                 assertThat(router.check().track()).isEqualTo("stable");
             }

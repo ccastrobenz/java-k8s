@@ -7,7 +7,7 @@ Pulso es una demo de dos microservicios en **Java 25 y Spring Boot 4.2.0**. El p
 | `pulso-web` | 8080 | Sirve el panel y consulta al worker por HTTP en `GET /api/pulse`. |
 | `pulso-worker` | 8081 | Devuelve el nombre de su pod, la zona y la hora en `GET /api/heartbeat`. |
 
-Si el worker falla, `/api/pulse` responde con HTTP 200 y `status: DEGRADED`. El panel sigue disponible y consulta tres segundos después de cada respuesta. El navegador guarda las últimas 30 muestras mientras la página permanezca abierta y cuenta las respuestas por pod y versión. Los dos servicios publican probes de Actuator para que Kubernetes gestione su arranque, disponibilidad y reinicio.
+Si el worker falla, `/api/pulse` responde con HTTP 200 y `status: DEGRADED`. El panel sigue disponible y consulta tres segundos después de cada respuesta. El navegador guarda las últimas 30 muestras mientras la página permanezca abierta y cuenta las respuestas por pod y versión. Puedes pausar el muestreo automático, consultar manualmente con **Actualizar** y descargar las muestras en JSON desde el historial. Los dos servicios publican probes de Actuator para que Kubernetes gestione su arranque, disponibilidad y reinicio.
 
 ## Ejecutar en local
 
@@ -62,13 +62,14 @@ El perfil `kubernetes` activa `spring.config.import: "kubernetes:"` en ambos ser
 | `pulso-web` | `pulso.worker-url` | `http://pulso-worker:8081` |
 | `pulso-web` | `pulso.worker-connect-timeout` | `700ms` |
 | `pulso-web` | `pulso.worker-read-timeout` | `1s` |
+| `pulso-web` | `pulso.worker-max-concurrent-calls` | `8` |
 | `pulso-worker` | `pulso.zone` | `Demo Kubernetes` |
 | `pulso-worker` | `pulso.config-revision` | `r1` |
 | `pulso-worker` | `pulso.demo-delay-ms` | `0` |
 | `pulso-worker` | `pulso.demo-unavailable` | `false` |
 | `pulso-worker` | `pulso.demo-cpu-ms` | `0` |
 
-El servicio web valida la URL HTTP o HTTPS y los tiempos de espera al arrancar. Para aplicar cambios a las propiedades del cliente, vuelve a aplicar los manifiestos y reinicia el Deployment `pulso-web`.
+El servicio web valida la URL HTTP o HTTPS, los tiempos de espera y el límite de concurrencia al arrancar. Para aplicar cambios a las propiedades del cliente, vuelve a aplicar los manifiestos y reinicia el Deployment `pulso-web`.
 
 ### Recargar el ConfigMap del worker
 
@@ -108,9 +109,15 @@ kubectl --context minikube -n pulso set image deployment/pulso-worker app=pulso-
 kubectl --context minikube -n pulso rollout status deployment/pulso-worker
 ```
 
+### Limitar consultas simultáneas
+
+Cada pod web admite hasta ocho consultas simultáneas por canal de forma predeterminada. Si todos los cupos están ocupados, `/api/pulse` devuelve HTTP 200 con `status: DEGRADED` y `outcome: saturated`. El panel cuenta esa muestra como omitida y el circuito conserva su estado. Ajusta `pulso.worker-max-concurrent-calls` en el ConfigMap de `pulso-web` y reinicia su Deployment para cambiar el límite.
+
 ## Métricas y pruebas
 
-Actuator publica en el puerto de gestión `8082` el temporizador `pulso.worker.request`. Cuenta las consultas y registra su duración. La etiqueta `outcome` distingue `success`, `timeout`, `http_error`, `invalid_response`, `connection_error`, `client_error` y `circuit_open` para las consultas omitidas. Cada valor aparece después de la primera consulta con ese resultado. La etiqueta `track` separa el canal `stable` del `canary`.
+Actuator publica en el puerto de gestión `8082` el temporizador `pulso.worker.request`. Cuenta las consultas y registra su duración. La etiqueta `outcome` distingue `success`, `timeout`, `http_error`, `invalid_response`, `connection_error`, `client_error`, `circuit_open` y `saturated`. Los dos últimos corresponden a consultas omitidas. Cada valor aparece después de la primera consulta con ese resultado. La etiqueta `track` separa el canal `stable` del `canary`.
+
+El indicador `pulso.worker.inflight` muestra cuántos cupos están ocupados por canal. El contador `pulso.worker.circuit.transitions` registra cada transición con las etiquetas `track`, `from` y `to`. Cada cambio de estado también aparece una vez en los logs del pod web.
 
 En Minikube, abre una terminal para acceder al puerto de gestión del pod web:
 
@@ -124,7 +131,7 @@ Tras consultar el panel, puedes filtrar los tiempos de espera:
 curl 'http://localhost:8082/actuator/metrics/pulso.worker.request?tag=outcome:timeout'
 ```
 
-Las pruebas de `pulso-web` usan MockMvc y simulan las respuestas HTTP del worker. Cubren éxito, timeout, recuperación, respuestas inválidas y apertura del circuito.
+Las pruebas de `pulso-web` usan MockMvc y simulan las respuestas HTTP del worker. Cubren éxito, timeout, recuperación, respuestas inválidas, apertura del circuito, enrutamiento canary y saturación.
 
 ```bash
 mvn -pl pulso-web test

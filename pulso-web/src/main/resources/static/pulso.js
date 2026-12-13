@@ -1,5 +1,7 @@
 const statusLabel = document.querySelector("#status");
 const refreshButton = document.querySelector("#refresh");
+const toggleRefreshButton = document.querySelector("#toggle-refresh");
+const exportHistoryButton = document.querySelector("#export-history");
 const checkedAt = document.querySelector("#checked-at");
 const historyChart = document.querySelector("#history-chart");
 const historySummary = document.querySelector("#history-summary");
@@ -22,6 +24,7 @@ const outcomes = new Map([
     ["connection_error", "Error de conexión"],
     ["client_error", "Error del cliente HTTP"],
     ["circuit_open", "Consulta omitida por el circuito"],
+    ["saturated", "Consulta omitida por el límite de concurrencia"],
     ["offline", "Web sin respuesta"]
 ]);
 const circuitStates = new Map([
@@ -30,6 +33,11 @@ const circuitStates = new Map([
     ["HALF_OPEN", "Semiabierto"]
 ]);
 let nextRefresh;
+let autoRefresh = true;
+
+function isSkipped(outcome) {
+    return outcome === "circuit_open" || outcome === "saturated";
+}
 
 function showStatus(state, label) {
     statusLabel.dataset.state = state;
@@ -46,7 +54,7 @@ function renderPulse(pulse) {
         web: pulse.webInstance,
         worker: pulse.worker?.instance,
         zone: pulse.worker?.zone,
-        latency: pulse.outcome === "circuit_open" ? undefined : pulse.elapsedMs + " ms",
+        latency: isSkipped(pulse.outcome) ? undefined : pulse.elapsedMs + " ms",
         version: pulse.worker?.version,
         revision: pulse.worker?.configRevision,
         circuit: circuitStates.get(pulse.circuitState),
@@ -58,6 +66,8 @@ function renderPulse(pulse) {
 
     if (pulse.status === "UP") {
         showStatus("up", "Operativa");
+    } else if (pulse.outcome === "saturated") {
+        showStatus("degraded", "Límite de concurrencia alcanzado");
     } else if (pulse.circuitState === "OPEN") {
         showStatus("degraded", "Circuito abierto");
     } else {
@@ -90,7 +100,7 @@ function renderHistory() {
 
         if (sample.track) {
             const stats = tracks.get(sample.track) ?? { calls: 0, failures: 0, skipped: 0, totalMs: 0 };
-            if (sample.outcome === "circuit_open") {
+            if (isSkipped(sample.outcome)) {
                 stats.skipped++;
             } else {
                 stats.calls++;
@@ -102,7 +112,7 @@ function renderHistory() {
             tracks.set(sample.track, stats);
         }
 
-        if (sample.outcome === "circuit_open") {
+        if (isSkipped(sample.outcome)) {
             skipped++;
         }
         if (sample.worker) {
@@ -117,6 +127,7 @@ function renderHistory() {
     });
 
     historyChart.hidden = bars.length === 0;
+    exportHistoryButton.disabled = bars.length === 0;
     historySummary.textContent = bars.length
         ? bars.length + " muestras · " + successful + " correctas · "
             + (bars.length - successful - skipped) + " fallidas · " + skipped + " omitidas"
@@ -173,10 +184,12 @@ async function refresh() {
         renderPulse(pulse);
         addSample({
             time: new Date(pulse.checkedAt),
-            elapsedMs: pulse.outcome === "circuit_open" ? null : pulse.elapsedMs,
+            webInstance: pulse.webInstance,
+            elapsedMs: isSkipped(pulse.outcome) ? null : pulse.elapsedMs,
             outcome: pulse.outcome ?? (pulse.status === "UP" ? "success" : "invalid_response"),
             worker: pulse.worker,
             track: pulse.track,
+            circuitState: pulse.circuitState,
             traceId: pulse.traceId
         });
     } catch {
@@ -189,11 +202,35 @@ async function refresh() {
         addSample({ time: new Date(), outcome: "offline" });
     } finally {
         refreshButton.disabled = false;
-        nextRefresh = setTimeout(refresh, 3000);
+        if (autoRefresh) {
+            nextRefresh = setTimeout(refresh, 3000);
+        }
     }
 }
 
+function exportHistory() {
+    const exportedAt = new Date();
+    const data = JSON.stringify({ exportedAt, samples: history }, null, 2);
+    const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "pulso-" + exportedAt.toISOString().replaceAll(":", "-") + ".json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 refreshButton.addEventListener("click", refresh);
+toggleRefreshButton.addEventListener("click", () => {
+    autoRefresh = !autoRefresh;
+    toggleRefreshButton.textContent = autoRefresh ? "Pausar muestreo" : "Reanudar muestreo";
+    clearTimeout(nextRefresh);
+    if (autoRefresh && !refreshButton.disabled) {
+        refresh();
+    }
+});
+exportHistoryButton.addEventListener("click", exportHistory);
 document.querySelector("#clear-history").addEventListener("click", () => {
     history.length = 0;
     renderHistory();

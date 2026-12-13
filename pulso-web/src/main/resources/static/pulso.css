@@ -51,6 +51,12 @@ header p, dt, footer, .label { color: var(--muted); }
     padding: 1.5rem;
 }
 
+.panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+
 .label, #status { margin: 0; }
 
 #status {
@@ -138,7 +144,8 @@ h2, h3 { margin: 0 0 .45rem; }
 
 .history-chart [data-outcome="success"] { background: var(--accent); }
 
-.history-chart [data-outcome="circuit_open"] {
+.history-chart [data-outcome="circuit_open"],
+.history-chart [data-outcome="saturated"] {
     background: var(--muted);
 }
 

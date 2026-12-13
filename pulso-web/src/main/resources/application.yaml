@@ -33,3 +33,4 @@ pulso:
   worker-url: http://localhost:8081
   worker-connect-timeout: 700ms
   worker-read-timeout: 1s
+  worker-max-concurrent-calls: 8

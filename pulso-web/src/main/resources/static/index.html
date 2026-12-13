@@ -20,7 +20,10 @@
                     <p class="label">Comunicación con el worker</p>
                     <p id="status" data-state="pending" role="status">Consultando</p>
                 </div>
-                <button id="refresh" type="button">Actualizar</button>
+                <div class="panel-actions">
+                    <button id="toggle-refresh" type="button">Pausar muestreo</button>
+                    <button id="refresh" type="button">Actualizar</button>
+                </div>
             </div>
             <dl>
                 <div>
@@ -64,7 +67,10 @@
                     <h2 id="history-heading">Historial</h2>
                     <p id="history-summary" class="label">Sin consultas todavía</p>
                 </div>
-                <button id="clear-history" type="button">Limpiar historial</button>
+                <div class="panel-actions">
+                    <button id="export-history" type="button" disabled>Descargar JSON</button>
+                    <button id="clear-history" type="button">Limpiar historial</button>
+                </div>
             </div>
             <div id="history-chart" class="history-chart" aria-label="Muestras de latencia" hidden></div>
             <p id="selected-trace" class="trace-selection" hidden>
