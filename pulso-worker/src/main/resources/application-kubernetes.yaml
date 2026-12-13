@@ -1,0 +1,16 @@
+spring:
+  config:
+    import: "kubernetes:"
+  cloud:
+    kubernetes:
+      config:
+        read-type: SINGLE
+        include-profile-specific-sources: false
+        fail-fast: true
+      secrets:
+        enabled: false
+      reload:
+        enabled: true
+        strategy: refresh
+        mode: polling
+        period: 5s

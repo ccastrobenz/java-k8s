@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101816">
+    <title>Pulso · Estado del servicio</title>
+    <link rel="stylesheet" href="pulso.css">
+    <script src="pulso.js" defer></script>
+</head>
+<body>
+    <main>
+        <header>
+            <h1>Pulso<span>.</span></h1>
+            <p>Estado de la comunicación entre microservicios</p>
+        </header>
+        <section class="panel" aria-label="Estado del servicio">
+            <div class="panel-top">
+                <div>
+                    <p class="label">Comunicación con el worker</p>
+                    <p id="status" data-state="pending" role="status">Consultando</p>
+                </div>
+                <div class="panel-actions">
+                    <button id="toggle-refresh" type="button">Pausar muestreo</button>
+                    <button id="refresh" type="button">Actualizar</button>
+                </div>
+            </div>
+            <dl>
+                <div>
+                    <dt>Pod web</dt>
+                    <dd id="web">—</dd>
+                </div>
+                <div>
+                    <dt>Pod worker</dt>
+                    <dd id="worker">—</dd>
+                </div>
+                <div>
+                    <dt>Zona del worker</dt>
+                    <dd id="zone">—</dd>
+                </div>
+                <div>
+                    <dt>Tiempo de consulta al worker</dt>
+                    <dd id="latency">—</dd>
+                </div>
+                <div>
+                    <dt>Versión del worker</dt>
+                    <dd id="version">—</dd>
+                </div>
+                <div>
+                    <dt>Revisión de configuración</dt>
+                    <dd id="revision">—</dd>
+                </div>
+                <div>
+                    <dt>Circuito</dt>
+                    <dd id="circuit">—</dd>
+                </div>
+                <div>
+                    <dt>Resultado de la consulta</dt>
+                    <dd id="outcome">—</dd>
+                </div>
+            </dl>
+            <footer>Última consulta <time id="checked-at">—</time></footer>
+        </section>
+        <section class="panel" aria-labelledby="history-heading">
+            <div class="panel-top">
+                <div>
+                    <h2 id="history-heading">Historial</h2>
+                    <p id="history-summary" class="label">Sin consultas todavía</p>
+                </div>
+                <div class="panel-actions">
+                    <button id="export-history" type="button" disabled>Descargar JSON</button>
+                    <button id="clear-history" type="button">Limpiar historial</button>
+                </div>
+            </div>
+            <div id="history-chart" class="history-chart" aria-label="Muestras de latencia" hidden></div>
+            <p id="selected-trace" class="trace-selection" hidden>
+                <a id="trace-link" target="_blank" rel="noopener">Abrir traza en Jaeger</a>
+            </p>
+            <div id="track-summary" class="pod-summary" hidden>
+                <h3>Comparación por canal</h3>
+                <ul id="track-counts"></ul>
+            </div>
+            <div class="pod-summary">
+                <h3>Respuestas por pod y versión</h3>
+                <ul id="pod-counts"></ul>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

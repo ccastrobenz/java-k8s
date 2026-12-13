@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: pulso-web
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: false
+
+server:
+  shutdown: graceful
+
+management:
+  tracing:
+    sampling:
+      probability: ${PULSO_TRACE_SAMPLING:0}
+  server:
+    port: 8082
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  health:
+    kubernetes:
+      enabled: false
+  endpoint:
+    health:
+      probes:
+        enabled: true
+        add-additional-paths: true
+
+pulso:
+  instance: ${POD_NAME:pulso-web-local}
+  worker-url: http://localhost:8081
+  worker-connect-timeout: 700ms
+  worker-read-timeout: 1s
+  worker-max-concurrent-calls: 8
