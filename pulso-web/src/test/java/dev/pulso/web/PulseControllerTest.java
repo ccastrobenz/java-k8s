@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PulseControllerTest {
     private static final String WORKER_URL = "http://pulso-worker:8081";
     private static final String HEARTBEAT = """
-            {"instance":"worker-1","zone":"Demo","observedAt":"2026-12-12T12:00:00Z"}
+            {"instance":"worker-1","zone":"Demo","observedAt":"2026-12-12T12:00:00Z","version":"v1","configRevision":"r1"}
             """;
 
     private SimpleMeterRegistry meters;
@@ -59,6 +59,8 @@ class PulseControllerTest {
                 .andExpect(jsonPath("$.webInstance").value("web-1"))
                 .andExpect(jsonPath("$.worker.instance").value("worker-1"))
                 .andExpect(jsonPath("$.worker.zone").value("Demo"))
+                .andExpect(jsonPath("$.worker.version").value("v1"))
+                .andExpect(jsonPath("$.worker.configRevision").value("r1"))
                 .andExpect(jsonPath("$.elapsedMs").isNumber());
 
         workerServer.verify();
@@ -110,6 +112,31 @@ class PulseControllerTest {
 
         workerServer.verify();
         assertRequestCount("invalid_response", 2);
+    }
+
+    @Test
+    void skipsWorkerCallsAfterThreeConsecutiveFailures() throws Exception {
+        expectHeartbeat(withServiceUnavailable());
+        expectHeartbeat(withServiceUnavailable());
+        expectHeartbeat(withServiceUnavailable());
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(get("/api/pulse"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.circuitState").value("CLOSED"));
+        }
+        mvc.perform(get("/api/pulse"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.circuitState").value("OPEN"))
+                .andExpect(jsonPath("$.outcome").value("http_error"));
+        mvc.perform(get("/api/pulse"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DEGRADED"))
+                .andExpect(jsonPath("$.outcome").value("circuit_open"));
+
+        workerServer.verify();
+        assertRequestCount("http_error", 3);
+        assertRequestCount("circuit_open", 1);
     }
 
     private void expectHeartbeat(ResponseCreator response) {

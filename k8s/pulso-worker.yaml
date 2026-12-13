@@ -31,6 +31,12 @@ metadata:
   name: pulso-worker
 spec:
   replicas: 2
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: pulso-worker
@@ -58,7 +64,7 @@ spec:
               containerPort: 8081
           env:
             - name: SPRING_PROFILES_ACTIVE
-              value: kubernetes
+              value: kubernetes,demo
             - name: POD_NAME
               valueFrom:
                 fieldRef:

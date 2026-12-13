@@ -1,4 +1,7 @@
 spring:
+  threads:
+    virtual:
+      enabled: true
   application:
     name: pulso-worker
   cloud:
@@ -22,3 +25,7 @@ management:
 pulso:
   instance: ${POD_NAME:pulso-worker-local}
   zone: Local
+  version: ${SERVICE_VERSION:dev}
+  config-revision: local
+  demo-delay-ms: 0
+  demo-unavailable: false

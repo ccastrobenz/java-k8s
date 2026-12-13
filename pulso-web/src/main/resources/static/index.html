@@ -39,8 +39,38 @@
                     <dt>Tiempo de consulta al worker</dt>
                     <dd id="latency">—</dd>
                 </div>
+                <div>
+                    <dt>Versión del worker</dt>
+                    <dd id="version">—</dd>
+                </div>
+                <div>
+                    <dt>Revisión de configuración</dt>
+                    <dd id="revision">—</dd>
+                </div>
+                <div>
+                    <dt>Circuito</dt>
+                    <dd id="circuit">—</dd>
+                </div>
+                <div>
+                    <dt>Resultado de la consulta</dt>
+                    <dd id="outcome">—</dd>
+                </div>
             </dl>
             <footer>Última consulta <time id="checked-at">—</time></footer>
+        </section>
+        <section class="panel" aria-labelledby="history-heading">
+            <div class="panel-top">
+                <div>
+                    <h2 id="history-heading">Historial</h2>
+                    <p id="history-summary" class="label">Sin consultas todavía</p>
+                </div>
+                <button id="clear-history" type="button">Limpiar historial</button>
+            </div>
+            <div id="history-chart" class="history-chart" hidden aria-hidden="true"></div>
+            <div class="pod-summary">
+                <h3>Respuestas por pod y versión</h3>
+                <ul id="pod-counts"></ul>
+            </div>
         </section>
     </main>
 </body>

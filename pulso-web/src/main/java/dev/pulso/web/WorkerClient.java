@@ -4,6 +4,9 @@ import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
 
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -18,6 +21,15 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.UnknownContentTypeException;
 
 final class WorkerClient {
+    private final CircuitBreaker circuit = CircuitBreaker.of("pulso-worker", CircuitBreakerConfig.custom()
+            .slidingWindowSize(3)
+            .minimumNumberOfCalls(3)
+            .failureRateThreshold(100)
+            .waitDurationInOpenState(Duration.ofSeconds(8))
+            .permittedNumberOfCallsInHalfOpenState(1)
+            .recordResult(result -> result instanceof Sample sample && sample.heartbeat() == null)
+            .build());
+
     private final RestClient client;
     private final Meter.MeterProvider<Timer> requests;
 
@@ -30,6 +42,18 @@ final class WorkerClient {
 
     Result check() {
         long startedAt = System.nanoTime();
+        Sample sample;
+        try {
+            sample = circuit.executeSupplier(this::fetchHeartbeat);
+        } catch (CallNotPermittedException exception) {
+            sample = new Sample(null, "circuit_open");
+        }
+        Duration elapsed = Duration.ofNanos(System.nanoTime() - startedAt);
+        requests.withTags("outcome", sample.outcome()).record(elapsed);
+        return new Result(sample.heartbeat(), elapsed.toMillis(), sample.outcome(), circuit.getState());
+    }
+
+    private Sample fetchHeartbeat() {
         Heartbeat heartbeat = null;
         String outcome;
         try {
@@ -49,9 +73,7 @@ final class WorkerClient {
             outcome = classify(exception);
         }
 
-        Duration elapsed = Duration.ofNanos(System.nanoTime() - startedAt);
-        requests.withTags("outcome", outcome).record(elapsed);
-        return new Result(heartbeat, elapsed.toMillis());
+        return new Sample(heartbeat, outcome);
     }
 
     private static String classify(NestedRuntimeException exception) {
@@ -67,11 +89,14 @@ final class WorkerClient {
         };
     }
 
-    record Heartbeat(String instance, String zone, Instant observedAt) {
+    // Version and revision are optional while older worker pods finish rolling out.
+    record Heartbeat(String instance, String zone, Instant observedAt, String version, String configRevision) {
         boolean hasRequiredFields() {
             return StringUtils.hasText(instance) && StringUtils.hasText(zone) && observedAt != null;
         }
     }
 
-    record Result(Heartbeat heartbeat, long elapsedMs) {}
+    private record Sample(Heartbeat heartbeat, String outcome) {}
+
+    record Result(Heartbeat heartbeat, long elapsedMs, String outcome, CircuitBreaker.State circuitState) {}
 }

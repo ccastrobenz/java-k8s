@@ -9,3 +9,8 @@ spring:
         fail-fast: true
       secrets:
         enabled: false
+      reload:
+        enabled: true
+        strategy: refresh
+        mode: polling
+        period: 5s
