@@ -21,22 +21,25 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.UnknownContentTypeException;
 
 final class WorkerClient {
-    private final CircuitBreaker circuit = CircuitBreaker.of("pulso-worker", CircuitBreakerConfig.custom()
-            .slidingWindowSize(3)
-            .minimumNumberOfCalls(3)
-            .failureRateThreshold(100)
-            .waitDurationInOpenState(Duration.ofSeconds(8))
-            .permittedNumberOfCallsInHalfOpenState(1)
-            .recordResult(result -> result instanceof Sample sample && sample.heartbeat() == null)
-            .build());
-
+    private final CircuitBreaker circuit;
     private final RestClient client;
     private final Meter.MeterProvider<Timer> requests;
+    private final String track;
 
-    WorkerClient(RestClient client, MeterRegistry registry) {
+    WorkerClient(RestClient client, MeterRegistry registry, String track) {
         this.client = client;
+        this.track = track;
+        this.circuit = CircuitBreaker.of("pulso-worker-" + track, CircuitBreakerConfig.custom()
+                .slidingWindowSize(3)
+                .minimumNumberOfCalls(3)
+                .failureRateThreshold(100)
+                .waitDurationInOpenState(Duration.ofSeconds(8))
+                .permittedNumberOfCallsInHalfOpenState(1)
+                .recordResult(result -> result instanceof Sample sample && sample.heartbeat() == null)
+                .build());
         this.requests = Timer.builder("pulso.worker.request")
                 .description("Time spent querying the worker")
+                .tag("track", track)
                 .withRegistry(registry);
     }
 
@@ -50,7 +53,7 @@ final class WorkerClient {
         }
         Duration elapsed = Duration.ofNanos(System.nanoTime() - startedAt);
         requests.withTags("outcome", sample.outcome()).record(elapsed);
-        return new Result(sample.heartbeat(), elapsed.toMillis(), sample.outcome(), circuit.getState());
+        return new Result(sample.heartbeat(), elapsed.toMillis(), sample.outcome(), circuit.getState(), track);
     }
 
     private Sample fetchHeartbeat() {
@@ -98,5 +101,5 @@ final class WorkerClient {
 
     private record Sample(Heartbeat heartbeat, String outcome) {}
 
-    record Result(Heartbeat heartbeat, long elapsedMs, String outcome, CircuitBreaker.State circuitState) {}
+    record Result(Heartbeat heartbeat, long elapsedMs, String outcome, CircuitBreaker.State circuitState, String track) {}
 }

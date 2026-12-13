@@ -10,6 +10,9 @@ server:
   shutdown: graceful
 
 management:
+  tracing:
+    sampling:
+      probability: ${PULSO_TRACE_SAMPLING:0}
   server:
     port: 8082
   endpoints:

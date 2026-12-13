@@ -129,7 +129,7 @@ h2, h3 { margin: 0 0 .45rem; }
 
 .history-chart[hidden] { display: none; }
 
-.history-chart div {
+.history-chart > * {
     height: var(--bar-height);
     min-width: 0;
     border-radius: .25rem .25rem 0 0;
@@ -154,3 +154,7 @@ h2, h3 { margin: 0 0 .45rem; }
 }
 
 .pod-summary li + li { margin-top: .35rem; }
+
+.history-chart a:focus-visible { outline: 2px solid #eff8f3; outline-offset: 2px; }
+.trace-selection { margin: .8rem 1.5rem 0; }
+.trace-selection a { color: var(--accent); }

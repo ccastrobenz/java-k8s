@@ -4,6 +4,10 @@ const checkedAt = document.querySelector("#checked-at");
 const historyChart = document.querySelector("#history-chart");
 const historySummary = document.querySelector("#history-summary");
 const podCounts = document.querySelector("#pod-counts");
+const trackCounts = document.querySelector("#track-counts");
+const trackSummary = document.querySelector("#track-summary");
+const selectedTrace = document.querySelector("#selected-trace");
+const traceLink = document.querySelector("#trace-link");
 const timeFormat = new Intl.DateTimeFormat("es", { timeStyle: "medium" });
 const history = [];
 const fields = new Map(
@@ -64,17 +68,39 @@ function renderPulse(pulse) {
 function renderHistory() {
     const maxLatency = Math.max(1, ...history.map(sample => sample.elapsedMs ?? 0));
     const counts = new Map();
+    const tracks = new Map();
     let successful = 0;
     let skipped = 0;
 
     const bars = history.map(sample => {
-        const bar = document.createElement("div");
+        const hasTrace = typeof sample.traceId === "string" && /^[a-f0-9]{32}$/i.test(sample.traceId);
+        const bar = document.createElement(hasTrace ? "a" : "div");
         bar.dataset.outcome = sample.outcome;
         bar.style.setProperty("--bar-height", Math.max(7, (sample.elapsedMs ?? 0) / maxLatency * 100) + "%");
         const time = timeFormat.format(sample.time);
         const timing = sample.elapsedMs == null ? "" : " · " + sample.elapsedMs + " ms";
         const instance = sample.worker ? " · " + sample.worker.instance : "";
         bar.title = time + " · " + (outcomes.get(sample.outcome) ?? "Consulta") + timing + instance;
+        if (hasTrace) {
+            bar.href = "http://localhost:16686/trace/" + sample.traceId;
+            bar.target = "_blank";
+            bar.rel = "noopener";
+            bar.setAttribute("aria-label", "Abrir traza en Jaeger: " + bar.title);
+        }
+
+        if (sample.track) {
+            const stats = tracks.get(sample.track) ?? { calls: 0, failures: 0, skipped: 0, totalMs: 0 };
+            if (sample.outcome === "circuit_open") {
+                stats.skipped++;
+            } else {
+                stats.calls++;
+                stats.totalMs += sample.elapsedMs ?? 0;
+                if (sample.outcome !== "success") {
+                    stats.failures++;
+                }
+            }
+            tracks.set(sample.track, stats);
+        }
 
         if (sample.outcome === "circuit_open") {
             skipped++;
@@ -91,11 +117,32 @@ function renderHistory() {
     });
 
     historyChart.hidden = bars.length === 0;
-    historyChart.replaceChildren(...bars);
     historySummary.textContent = bars.length
         ? bars.length + " muestras · " + successful + " correctas · "
             + (bars.length - successful - skipped) + " fallidas · " + skipped + " omitidas"
         : "Sin consultas todavía";
+    // Keep earlier links focusable while a new sample is added by the poller.
+    const focusedLink = document.activeElement;
+    const focusedTrace = historyChart.contains(focusedLink) ? focusedLink.href : null;
+    historyChart.replaceChildren(...bars);
+    if (focusedTrace) {
+        bars.find(bar => bar.href === focusedTrace)?.focus({ preventScroll: true });
+    }
+    const latestTrace = history.findLast(sample => typeof sample.traceId === "string"
+        && /^[a-f0-9]{32}$/i.test(sample.traceId));
+    selectedTrace.hidden = !latestTrace;
+    if (latestTrace) {
+        traceLink.href = "http://localhost:16686/trace/" + latestTrace.traceId;
+    }
+    trackSummary.hidden = !tracks.has("canary");
+    trackCounts.replaceChildren(...Array.from(tracks, ([track, stats]) => {
+        const row = document.createElement("li");
+        const label = track === "canary" ? "Canary" : "Estable";
+        const average = stats.calls ? Math.round(stats.totalMs / stats.calls) + " ms" : "—";
+        row.textContent = label + " · " + stats.failures + "/" + stats.calls + " fallidas · "
+            + stats.skipped + " omitidas · media " + average;
+        return row;
+    }));
     podCounts.replaceChildren(...Array.from(counts, ([label, { count, revision }]) => {
         const row = document.createElement("li");
         const revisionLabel = revision == null ? "" : " · revisión " + revision;
@@ -128,7 +175,9 @@ async function refresh() {
             time: new Date(pulse.checkedAt),
             elapsedMs: pulse.outcome === "circuit_open" ? null : pulse.elapsedMs,
             outcome: pulse.outcome ?? (pulse.status === "UP" ? "success" : "invalid_response"),
-            worker: pulse.worker
+            worker: pulse.worker,
+            track: pulse.track,
+            traceId: pulse.traceId
         });
     } catch {
         showStatus("offline", "Web sin respuesta");

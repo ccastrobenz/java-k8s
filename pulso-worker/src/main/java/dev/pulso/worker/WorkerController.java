@@ -1,6 +1,8 @@
 package dev.pulso.worker;
 
 import java.time.Instant;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
@@ -16,6 +18,7 @@ class WorkerController {
     private final String version;
     private final WorkerSettings settings;
     private final boolean demo;
+    private final Semaphore cpuSlots = new Semaphore(2);
 
     WorkerController(@Value("${pulso.instance}") String instance,
                      @Value("${pulso.version}") String version,
@@ -38,6 +41,17 @@ class WorkerController {
     private void simulate(WorkerSettings.Snapshot config) {
         if (config.unavailable()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        if (config.cpuMs() > 0 && cpuSlots.tryAcquire()) {
+            try {
+                long startedAt = System.nanoTime();
+                long duration = TimeUnit.MILLISECONDS.toNanos(config.cpuMs());
+                while (System.nanoTime() - startedAt < duration) {
+                    Thread.onSpinWait();
+                }
+            } finally {
+                cpuSlots.release();
+            }
         }
         if (config.delayMs() > 0) {
             try {

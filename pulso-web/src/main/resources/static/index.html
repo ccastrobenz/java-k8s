@@ -66,7 +66,14 @@
                 </div>
                 <button id="clear-history" type="button">Limpiar historial</button>
             </div>
-            <div id="history-chart" class="history-chart" hidden aria-hidden="true"></div>
+            <div id="history-chart" class="history-chart" aria-label="Muestras de latencia" hidden></div>
+            <p id="selected-trace" class="trace-selection" hidden>
+                <a id="trace-link" target="_blank" rel="noopener">Abrir traza en Jaeger</a>
+            </p>
+            <div id="track-summary" class="pod-summary" hidden>
+                <h3>Comparación por canal</h3>
+                <ul id="track-counts"></ul>
+            </div>
             <div class="pod-summary">
                 <h3>Respuestas por pod y versión</h3>
                 <ul id="pod-counts"></ul>

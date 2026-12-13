@@ -14,6 +14,9 @@ server:
   shutdown: graceful
 
 management:
+  tracing:
+    sampling:
+      probability: ${PULSO_TRACE_SAMPLING:0}
   health:
     kubernetes:
       enabled: false
@@ -29,3 +32,4 @@ pulso:
   config-revision: local
   demo-delay-ms: 0
   demo-unavailable: false
+  demo-cpu-ms: 0

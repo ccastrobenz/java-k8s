@@ -19,3 +19,4 @@ configMapGenerator:
       - pulso.config-revision=r1
       - pulso.demo-delay-ms=0
       - pulso.demo-unavailable=false
+      - pulso.demo-cpu-ms=0

@@ -1,0 +1,46 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pulso-load
+  namespace: pulso
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 145
+  ttlSecondsAfterFinished: 90
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsUser: 10001
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: curl
+          image: curlimages/curl:8.14.1
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              until_at=$(( $(date +%s) + 100 ))
+              for slot in 1 2 3 4; do
+                (
+                  while [ "$(date +%s)" -lt "$until_at" ]; do
+                    curl --silent --fail --max-time 2 --output /dev/null \
+                      http://pulso-worker:8081/api/heartbeat || true
+                    sleep 0.05
+                  done
+                ) &
+              done
+              wait
+          resources:
+            requests:
+              cpu: 50m
+              memory: 16Mi
+            limits:
+              cpu: 200m
+              memory: 32Mi

@@ -66,6 +66,7 @@ El perfil `kubernetes` activa `spring.config.import: "kubernetes:"` en ambos ser
 | `pulso-worker` | `pulso.config-revision` | `r1` |
 | `pulso-worker` | `pulso.demo-delay-ms` | `0` |
 | `pulso-worker` | `pulso.demo-unavailable` | `false` |
+| `pulso-worker` | `pulso.demo-cpu-ms` | `0` |
 
 El servicio web valida la URL HTTP o HTTPS y los tiempos de espera al arrancar. Para aplicar cambios a las propiedades del cliente, vuelve a aplicar los manifiestos y reinicia el Deployment `pulso-web`.
 
@@ -109,7 +110,7 @@ kubectl --context minikube -n pulso rollout status deployment/pulso-worker
 
 ## Métricas y pruebas
 
-Actuator publica en el puerto de gestión `8082` el temporizador `pulso.worker.request`. Cuenta las consultas y registra su duración. La etiqueta `outcome` distingue `success`, `timeout`, `http_error`, `invalid_response`, `connection_error`, `client_error` y `circuit_open` para las consultas omitidas. Cada valor aparece después de la primera consulta con ese resultado.
+Actuator publica en el puerto de gestión `8082` el temporizador `pulso.worker.request`. Cuenta las consultas y registra su duración. La etiqueta `outcome` distingue `success`, `timeout`, `http_error`, `invalid_response`, `connection_error`, `client_error` y `circuit_open` para las consultas omitidas. Cada valor aparece después de la primera consulta con ese resultado. La etiqueta `track` separa el canal `stable` del `canary`.
 
 En Minikube, abre una terminal para acceder al puerto de gestión del pod web:
 
@@ -128,3 +129,52 @@ Las pruebas de `pulso-web` usan MockMvc y simulan las respuestas HTTP del worker
 ```bash
 mvn -pl pulso-web test
 ```
+
+## Experimentos
+
+Los manifiestos de esta sección se aplican de forma independiente al despliegue base.
+
+### Trazas con Jaeger
+
+Aplica el colector y configura ambos servicios para enviar trazas por OTLP. Para la demo se muestrea el 100 % de las solicitudes. Jaeger conserva las trazas en memoria. [Trazas en Spring Boot](https://docs.spring.io/spring-boot/reference/actuator/tracing.html) · [Jaeger](https://www.jaegertracing.io/docs/2.23/getting-started/)
+
+```bash
+kubectl --context minikube apply -f k8s/experiments/jaeger.yaml
+kubectl --context minikube -n pulso rollout status deployment/jaeger
+kubectl --context minikube -n pulso set env deployment/pulso-web deployment/pulso-worker \
+  PULSO_TRACE_SAMPLING=1 OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://jaeger:4318/v1/traces
+kubectl --context minikube -n pulso rollout status deployment/pulso-web
+kubectl --context minikube -n pulso rollout status deployment/pulso-worker
+kubectl --context minikube -n pulso port-forward svc/jaeger 16686:16686
+```
+
+Vuelve a abrir el port-forward web si se cerró durante el reinicio. Haz clic en una barra del historial con traza o en **Abrir traza en Jaeger**. Una consulta normal registra el salto web → worker. Cuando el circuito omite la llamada, la traza de esa consulta queda en el servicio web. Para exportar también desde un canary levantado manualmente, configura las mismas variables en su Deployment.
+
+Cuando termines, retira las variables de los Deployments configurados y elimina Jaeger:
+
+```bash
+kubectl --context minikube -n pulso set env deployment/pulso-web deployment/pulso-worker \
+  PULSO_TRACE_SAMPLING- OTEL_EXPORTER_OTLP_TRACES_ENDPOINT-
+kubectl --context minikube delete -f k8s/experiments/jaeger.yaml
+```
+
+### Canary y HPA
+
+- **Canary.** Carga `pulso-worker:v2` siguiendo los pasos de *rolling update*, sin ejecutar `set image` sobre el Deployment estable. El guion crea un Deployment y un Service para `v2` y reserva una de cada cinco consultas del servicio web para ese canal. En el historial aparecen los fallos, las omisiones y la latencia media de cada canal. Cada canal tiene su propio circuito.
+- **HPA.** Habilita Metrics Server con `minikube addons enable metrics-server` y espera a que `kubectl --context minikube -n pulso top pods` muestre métricas. El guion activa una carga de CPU acotada en el worker durante un Job de 100 segundos y comprueba que el HPA solicite más de dos réplicas y vuelva a dos. El objetivo es 60 % del CPU solicitado por el worker, con un máximo de cuatro réplicas. [Horizontal Pod Autoscaler](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/)
+
+### Guion de demo
+
+Con la instalación de demo activa y `kubectl`, `curl` y `jq` disponibles, ejecuta el escenario deseado desde la raíz:
+
+```bash
+./scripts/demo.sh trace
+./scripts/demo.sh fault
+./scripts/demo.sh scale
+./scripts/demo.sh canary
+./scripts/demo.sh hpa
+```
+
+`trace` requiere Jaeger configurado. `canary` requiere la imagen `pulso-worker:v2`. `hpa` requiere Metrics Server. `./scripts/demo.sh all` ejecuta los cinco en orden y necesita todos los prerrequisitos. El guion usa el namespace `pulso` y el contexto `minikube` por defecto. Puedes indicar otro contexto de demo con `PULSO_KUBE_CONTEXT`.
+
+El guion comprueba el resultado de cada escenario, muestra los tiempos del escenario de falla y restaura los campos del ConfigMap, el número de réplicas y la ruta canary que modifica. También elimina los recursos temporales que crea al terminar o al interrumpirlo con Ctrl+C.

@@ -1,6 +1,7 @@
 package dev.pulso.web;
 
 import java.net.SocketTimeoutException;
+import java.util.Optional;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
@@ -39,7 +40,9 @@ class PulseControllerTest {
         meters = new SimpleMeterRegistry();
         RestClient.Builder builder = RestClient.builder().baseUrl(WORKER_URL);
         workerServer = MockRestServiceServer.bindTo(builder).build();
-        mvc = MockMvcBuilders.standaloneSetup(new PulseController(new WorkerClient(builder.build(), meters), "web-1"))
+        var stable = new WorkerClient(builder.build(), meters, "stable");
+        var router = new WorkerRouter(stable, null);
+        mvc = MockMvcBuilders.standaloneSetup(new PulseController(router, "web-1", Optional.empty()))
                 .build();
     }
 
