@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: pulso-worker
+  cloud:
+    kubernetes:
+      discovery:
+        enabled: false
+
+server:
+  port: 8081
+  shutdown: graceful
+
+management:
+  health:
+    kubernetes:
+      enabled: false
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+pulso:
+  instance: ${POD_NAME:pulso-worker-local}
+  zone: Local

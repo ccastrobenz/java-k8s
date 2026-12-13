@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pulso
+resources:
+  - namespace.yaml
+  - pulso-web.yaml
+  - pulso-worker.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: pulso-web
+    literals:
+      - pulso.worker-url=http://pulso-worker:8081
+  - name: pulso-worker
+    literals:
+      - pulso.zone=Demo Kubernetes

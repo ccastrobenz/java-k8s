@@ -1,0 +1,99 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pulso-web
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pulso-web
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["pulso-web"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pulso-web
+subjects:
+  - kind: ServiceAccount
+    name: pulso-web
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pulso-web
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pulso-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pulso-web
+  template:
+    metadata:
+      labels:
+        app: pulso-web
+    spec:
+      serviceAccountName: pulso-web
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: pulso-web:local
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: kubernetes
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 384Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pulso-web
+spec:
+  selector:
+    app: pulso-web
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

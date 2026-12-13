@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101816">
+    <title>Pulso · Estado del servicio</title>
+    <link rel="stylesheet" href="pulso.css">
+    <script src="pulso.js" defer></script>
+</head>
+<body>
+    <main>
+        <header>
+            <h1>Pulso<span>.</span></h1>
+            <p>Estado de la comunicación entre microservicios</p>
+        </header>
+        <section class="panel" aria-label="Estado del servicio">
+            <div class="panel-top">
+                <div>
+                    <p class="label">Comunicación con el worker</p>
+                    <p id="status" data-state="pending" role="status">Consultando</p>
+                </div>
+                <button id="refresh" type="button">Actualizar</button>
+            </div>
+            <dl>
+                <div>
+                    <dt>Pod web</dt>
+                    <dd id="web">—</dd>
+                </div>
+                <div>
+                    <dt>Pod worker</dt>
+                    <dd id="worker">—</dd>
+                </div>
+                <div>
+                    <dt>Zona del worker</dt>
+                    <dd id="zone">—</dd>
+                </div>
+                <div>
+                    <dt>Tiempo de consulta al worker</dt>
+                    <dd id="latency">—</dd>
+                </div>
+            </dl>
+            <footer>Última consulta <time id="checked-at">—</time></footer>
+        </section>
+    </main>
+</body>
+</html>
