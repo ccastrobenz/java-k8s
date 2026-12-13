@@ -11,6 +11,8 @@ configMapGenerator:
   - name: pulso-web
     literals:
       - pulso.worker-url=http://pulso-worker:8081
+      - pulso.worker-connect-timeout=700ms
+      - pulso.worker-read-timeout=1s
   - name: pulso-worker
     literals:
       - pulso.zone=Demo Kubernetes

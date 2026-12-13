@@ -10,6 +10,12 @@ server:
   shutdown: graceful
 
 management:
+  server:
+    port: 8082
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
   health:
     kubernetes:
       enabled: false
@@ -17,7 +23,10 @@ management:
     health:
       probes:
         enabled: true
+        add-additional-paths: true
 
 pulso:
   instance: ${POD_NAME:pulso-web-local}
   worker-url: http://localhost:8081
+  worker-connect-timeout: 700ms
+  worker-read-timeout: 1s

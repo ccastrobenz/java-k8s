@@ -60,11 +60,37 @@ El perfil `kubernetes` activa `spring.config.import: "kubernetes:"` en ambos ser
 | ConfigMap | Propiedad | Valor inicial |
 | --- | --- | --- |
 | `pulso-web` | `pulso.worker-url` | `http://pulso-worker:8081` |
+| `pulso-web` | `pulso.worker-connect-timeout` | `700ms` |
+| `pulso-web` | `pulso.worker-read-timeout` | `1s` |
 | `pulso-worker` | `pulso.zone` | `Demo Kubernetes` |
+
+El servicio web valida la URL HTTP o HTTPS y los tiempos de espera al arrancar. Para aplicar cambios a las propiedades del cliente, vuelve a aplicar los manifiestos y reinicia el Deployment `pulso-web`.
 
 Para ver un cambio en el panel, edita `pulso.zone` en `k8s/kustomization.yaml`, aplica los manifiestos y reinicia el worker. La configuración se carga al arrancar cada pod.
 
 ```bash
 kubectl --context minikube apply -k k8s
 kubectl --context minikube -n pulso rollout restart deployment/pulso-worker
+```
+
+## Métricas y pruebas
+
+Actuator publica en el puerto de gestión `8082` el temporizador `pulso.worker.request`. Cuenta las consultas y registra su duración. La etiqueta `outcome` distingue `success`, `timeout`, `http_error`, `invalid_response`, `connection_error` y `client_error`. Cada valor aparece después de la primera consulta con ese resultado.
+
+En Minikube, abre una terminal para acceder al puerto de gestión del pod web:
+
+```bash
+kubectl --context minikube -n pulso port-forward deployment/pulso-web 8082:8082
+```
+
+Tras consultar el panel, puedes filtrar los tiempos de espera:
+
+```bash
+curl 'http://localhost:8082/actuator/metrics/pulso.worker.request?tag=outcome:timeout'
+```
+
+Las pruebas de `pulso-web` usan MockMvc y simulan las respuestas HTTP del worker. Cubren éxito, timeout, recuperación y respuestas inválidas.
+
+```bash
+mvn -pl pulso-web test
 ```
